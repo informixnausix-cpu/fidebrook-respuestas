@@ -1,0 +1,28 @@
+import { prisma } from "@/lib/db/client";
+
+/**
+ * Whether this person has written to the account by DM in the last two days,
+ * as seen in the webhooks already received. Echoes of what the account sends
+ * do not count. Messages arrive as "standby" once another app has the chat.
+ */
+export async function isAlreadyTalking(personId: string): Promise<boolean> {
+  try {
+    const rows = await prisma.$queryRaw<{ found: number }[]>`
+      SELECT 1 AS found
+      FROM "WebhookEvent" w,
+           jsonb_array_elements(w.payload::jsonb->'entry') entry,
+           jsonb_array_elements(
+             coalesce(entry->'messaging', '[]') || coalesce(entry->'standby', '[]')
+           ) event
+      WHERE w."createdAt" > now() - interval '2 days'
+        AND event->'sender'->>'id' = ${personId}
+        AND event->'message' IS NOT NULL
+        AND event->'message'->>'is_echo' IS DISTINCT FROM 'true'
+      LIMIT 1
+    `;
+    return rows.length > 0;
+  } catch {
+    // Not knowing must not cost anyone their greeting.
+    return false;
+  }
+}

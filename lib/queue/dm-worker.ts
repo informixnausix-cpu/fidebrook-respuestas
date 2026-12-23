@@ -40,6 +40,7 @@ import {
   type InstagramContext,
 } from "@/lib/instagram/provider";
 import { matchKeywords } from "@/lib/utils/keyword-matcher";
+import { isAlreadyTalking } from "@/lib/queue/already-talking";
 import {
   ACCOUNT_BLOCK_PAUSE_MS,
   pauseDMSends,
@@ -639,6 +640,22 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
           status: "SKIPPED_DEDUP",
           matchedKeyword: matchResult.matchedKeyword,
           errorMessage: `Another campaign (${privateReplyUsedBy.automation?.name ?? "unknown"}) already sent the one private reply Instagram allows for this comment`,
+        },
+      });
+      continue;
+    }
+
+    // The greeting asks what business they have. Sent late, in the middle of a
+    // chat the bot is already having, it starts the conversation over.
+    if (await isAlreadyTalking(commenterId)) {
+      await prisma.dmLog.update({
+        where: {
+          automationId_commentId: { automationId: automation.id, commentId },
+        },
+        data: {
+          status: "SKIPPED_DEDUP",
+          matchedKeyword: matchResult.matchedKeyword,
+          errorMessage: "Already chatting by DM, so the greeting was not sent",
         },
       });
       continue;

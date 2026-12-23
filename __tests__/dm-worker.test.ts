@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { sendCommentReply } from "@/lib/meta/client";
 
 const {
   mockPrisma,
@@ -20,6 +21,7 @@ const {
   mockQueueAdd,
   mockReserveWorkspaceDMSend,
   mockReleaseWorkspaceDMReservation,
+  mockIsAlreadyTalking,
 } = vi.hoisted(() => ({
   mockPrisma: {
     zernioConnection: { findUnique: vi.fn() },
@@ -61,6 +63,11 @@ const {
   mockQueueAdd: vi.fn(),
   mockReserveWorkspaceDMSend: vi.fn(),
   mockReleaseWorkspaceDMReservation: vi.fn(),
+  mockIsAlreadyTalking: vi.fn(async () => false),
+}));
+
+vi.mock("@/lib/queue/already-talking", () => ({
+  isAlreadyTalking: mockIsAlreadyTalking,
 }));
 
 vi.mock("@/lib/db/client", () => ({
@@ -920,6 +927,24 @@ describe("DM Worker — Full Pipeline", () => {
       expect.objectContaining({
         update: expect.objectContaining({ status: "FAILED" }),
       })
+    );
+  });
+});
+
+describe("DM Worker — someone already chatting", () => {
+  it("should reply under the comment but not send the greeting", async () => {
+    mockIsAlreadyTalking.mockResolvedValueOnce(true);
+    mockPrisma.automation.findMany.mockResolvedValue([
+      { ...mockAutomation, publicReplyEnabled: true, publicReplyMessages: ["Te lo mandé por DM"] },
+    ]);
+
+    await getProcessor()(createMockJob());
+
+    expect(vi.mocked(sendCommentReply)).toHaveBeenCalled();
+    expect(mockSendPrivateReply).not.toHaveBeenCalled();
+    expect(mockReserveWorkspaceDMSend).not.toHaveBeenCalled();
+    expect(mockPrisma.dmLog.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: "SKIPPED_DEDUP" }) })
     );
   });
 });
