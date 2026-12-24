@@ -1470,6 +1470,20 @@ describe("DM Worker — DM keyword trigger", () => {
     expect(mockSendPrivateReply).not.toHaveBeenCalled();
   });
 
+  it("should not greet again someone who is already chatting", async () => {
+    mockIsAlreadyTalking.mockResolvedValueOnce(true);
+    const processor = getProcessor();
+    await processor(createMockMessageJob());
+
+    expect(mockIsAlreadyTalking).toHaveBeenCalledWith("commenter_999", "mid_abc");
+    expect(mockSendDirectMessage).not.toHaveBeenCalled();
+    expect(mockPrisma.dmLog.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({ status: "SKIPPED_DEDUP" }),
+      })
+    );
+  });
+
   it("should not reply when the DM text matches no keyword", async () => {
     mockMatchKeywords.mockReturnValue({ matched: false, matchedKeyword: null });
 

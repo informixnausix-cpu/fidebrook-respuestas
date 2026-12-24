@@ -1535,6 +1535,26 @@ async function processMessage(job: Job<ProcessMessageJob>): Promise<void> {
       matchedKeyword: matchResult.matchedKeyword,
     };
 
+    // "I don't have a tarjeta" in the middle of a chat is an answer to the bot,
+    // not someone asking for the greeting.
+    if (await isAlreadyTalking(senderId, messageId)) {
+      const skipped = {
+        status: "SKIPPED_DEDUP" as const,
+        errorMessage: "Already chatting by DM, so the greeting was not sent",
+      };
+      await prisma.dmLog.upsert({
+        where: {
+          automationId_commentId: {
+            automationId: automation.id,
+            commentId: dedupeId,
+          },
+        },
+        create: { ...logBase, ...skipped },
+        update: skipped,
+      });
+      continue;
+    }
+
     if (!hasInstagramCredentials(automation.instagramAccount)) {
       await prisma.dmLog.upsert({
         where: {
