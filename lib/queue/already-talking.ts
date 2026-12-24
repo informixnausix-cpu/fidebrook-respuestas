@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db/client";
 
 /**
- * Whether this person has written to the account by DM in the last two days,
+ * Whether this person has a chat with the account from the last 90 days,
  * as seen in the webhooks already received. Echoes of what the account sends
  * do not count, except the greeting itself: the bot also sends it, through
  * Zernio, when this app is throttled, and nobody should get it twice. Messages arrive as "standby" once another app has the chat.
@@ -16,7 +16,7 @@ export async function isAlreadyTalking(personId: string, exceptMessageId = ""): 
            jsonb_array_elements(
              coalesce(entry->'messaging', '[]') || coalesce(entry->'standby', '[]')
            ) event
-      WHERE w."createdAt" > now() - interval '2 days'
+      WHERE w."createdAt" > now() - interval '90 days'
         AND event->'message' IS NOT NULL
         AND coalesce(event->'message'->>'mid', '') <> ${exceptMessageId || "-"}
         AND (
